@@ -55,7 +55,7 @@ cargo build --release --features profile -p matsuri-tools
   - 每候选 400 KB 直方图消除：并行搜索下摊开仅占 ~0.05%，属引擎侧暂不改。
   - 训练卡效果表缓存：`&self + Send + Sync` 无干净落点，5 类失效点漏一处即静默错值。
   - `deyilv` 只读访问器：剧本已覆写且不写回，收益为 0 ns。
-  - 事件实例化去复制：涉及引擎契约面 DTO 改造，风险高而搜索档收益仅 2–4%。
+  - 事件实例化去复制：**已于 Wave 6（2026-12-06）以 `QueuedEvent` + `Data` 预索引落地**（100% Bit-Exact，非蒸馏 rollout 堆分配 524 → 82 次、单次 rollout 降 21.7%）。
 
 ## 4. 当前已知热点与后续候选
 
@@ -67,6 +67,16 @@ cargo build --release --features profile -p matsuri-tools
 - **阶段与分布**：`run_stage`（6.8%）、`distribute_person`（3.8%）、`distribute_others`（3.1%）、`preview_training_full`（3.0%）、`preview_action_resources`（2.9%）。
 
 未立项后续方向：教诲/训练估值/值模型三条热链的 microbench 拆解、搜索固定开销（尤其低预算档）、真实机位线程策略。
+
+### Wave 6（2026-12-06）引擎侧纯等价优化后热点快照（`--turn 32 --no-distilled`）
+
+- **单次 Rollout 耗时**：`258.4 µs → 202.2 µs`（`-21.7%`）；堆分配：`524` 次（`42.1 KiB`）→ **`82` 次（`7.4 KiB`，`-84.4%`）**。
+- **阶段耗时分布**（总 `204.9 µs`，227 次 stage 调用）：
+  - `Train`：`105.2 µs`（**51.3%**，其中手写训练员 `86.1 µs` 占 42.0%，引擎结算 `19.1 µs`）
+  - `Distribute`：`45.6 µs`（**22.2%**，较 Wave 5 `69.2 µs` 降 **34.1%**，堆分配归零）
+  - `AfterTrain` / `Begin` / `End`：`18.8 / 15.0 / 14.6 µs`（合计 23.6%）
+  - `next / root / fork / on_end`：`14.2 µs`（6.9%，`clone_no_evlog = 310 ns`）
+- **后续方向**：引擎侧 Bit-Exact 红利已基本收口；剧本侧剩余纯等价空间集中在手写训练员 `select_action` 槽位评估复用与 `Model::new` 瘦身（约 15%–20%），以及 `Distribute` 中 `has_social_person` 位掩码化（约 8%–12%）。
 
 ## 5. 历史归档
 
