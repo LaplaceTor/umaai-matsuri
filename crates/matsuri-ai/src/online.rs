@@ -106,6 +106,7 @@ pub fn pending_event(game: &MatsuriGame) -> Option<&EventData> {
     game.base
         .unresolved_events
         .iter()
+        .filter_map(|event| event.as_event_data())
         .find(|event| event.player_select && event.choices.len() > 1)
 }
 
@@ -543,7 +544,7 @@ mod tests {
         let mut event = EventData::from_action_value(400015106, "追加の稽古", &Default::default());
         event.player_select = true;
         event.choices.push(event.choices[0].clone());
-        game.base.unresolved_events = vec![event];
+        game.base.unresolved_events = vec![umasim::game::QueuedEvent::Owned(event)];
         assert_eq!(route(&game, &frame("event", Some(400015106))), Route::Event);
     }
 

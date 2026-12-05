@@ -222,23 +222,25 @@ impl MatsuriGame {
                         .base
                         .unresolved_events
                         .iter_mut()
-                        .find(|queued| queued.id == id as u32)
+                        .find(|queued| queued.id() == id as u32)
                     {
                         Some(slot) => {
-                            let frame_groups = slot.choices.len();
-                            *slot = event;
-                            if frame_groups == slot.choices.len() {
+                            let frame_groups = slot.choices_len();
+                            *slot = umasim::game::QueuedEvent::Owned(event);
+                            if frame_groups == slot.choices_len() {
                                 diag!("【事件帧】T{turn} storyId={id} 按本地事件表覆盖帧数据");
                             } else {
                                 diag!(
                                     "【事件帧】T{turn} storyId={id} 选项数不一致：帧 {frame_groups} 组 / 本地 {} 组，按本地",
-                                    slot.choices.len()
+                                    slot.choices_len()
                                 );
                             }
                         }
                         None => {
                             diag!("【事件帧】T{turn} storyId={id} 按本地事件表注入");
-                            game.base.unresolved_events.push(event);
+                            game.base
+                                .unresolved_events
+                                .push(umasim::game::QueuedEvent::Owned(event));
                         }
                     }
                 }

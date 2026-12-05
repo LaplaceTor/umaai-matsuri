@@ -73,18 +73,24 @@ impl MatsuriGame {
         let data = Data::get()?;
         let scale = self.race_scale();
         let pt_rate = self.race_pt_rate();
+        let race_ev = data.system_event_fast(umaai_core::SystemEventKey::RaceCareer)?;
+        let eff_pt_rate = if (pt_rate - 1.0).abs() > f64::EPSILON {
+            pt_rate
+        } else {
+            1.0
+        };
         for _ in 0..met {
-            let mut event = data.system_event("race_career")?.clone();
-            event.map_status(|x| (f64::from(x) * scale).floor() as i32);
-            if (pt_rate - 1.0).abs() > f64::EPSILON {
-                let value = &mut event.choices[0][0].value;
-                value.status_pt[5] = (f64::from(value.status_pt[5]) * pt_rate).floor() as i32;
-            }
             diag!(
                 "【自选比赛】T{} 义务区间达标 → 生涯比赛胜利奖励（scale={scale:.2} pt×{pt_rate:.2}）",
                 turn
             );
-            self.base.unresolved_events.push(event);
+            self.base
+                .unresolved_events
+                .push(umasim::game::QueuedEvent::ScaledRace {
+                    event: race_ev,
+                    scale,
+                    pt_rate: eff_pt_rate,
+                });
         }
         Ok(())
     }

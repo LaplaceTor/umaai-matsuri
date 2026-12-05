@@ -284,7 +284,7 @@ pub struct MatsuriGame {
     /// 是否记录事件明细（搜索 rollout 置 `false`：局面跑完即弃，明细无人消费）
     pub record_events: bool,
     /// 当前 stage 待结算事件队列（事件搜索从下一事件继续用；正常推进逐项消费）
-    event_queue: Vec<EventData>,
+    event_queue: Vec<umasim::game::QueuedEvent>,
     /// 当前事件队列游标（下标 = 正在决策的事件）
     pub event_cursor: usize,
     /// 助力支撑剩余次数（0 = 无；演目稽古获得「助力の支え」时重置为规则上限）
@@ -362,14 +362,16 @@ impl MatsuriGame {
 
     /// 取走游标处事件（消费后留空占位，避免每事件一次深拷贝）
     pub fn take_event_at_cursor(&mut self) -> Option<EventData> {
+        let deck = &self.base.deck;
         self.event_queue
             .get_mut(self.event_cursor)
             .map(std::mem::take)
+            .map(|q| q.materialize(deck).into_owned())
     }
 
     /// 注入本回合事件队列并归零游标（在线帧 / 回放）
     pub fn set_pending_events(&mut self, events: Vec<EventData>) {
-        self.event_queue = events;
+        self.event_queue = events.into_iter().map(umasim::game::QueuedEvent::Owned).collect();
         self.event_cursor = 0;
     }
 
@@ -1370,7 +1372,7 @@ mod tests {
             1,
             "达标应入队一次生涯比赛胜利事件"
         );
-        let event = &game.unresolved_events[0];
+        let event = game.unresolved_events[0].materialize(&game.base.deck);
         assert_eq!(event.id, 4001, "生涯比赛胜利事件 id");
         let value = &event.choices[0][0].value;
         assert_eq!(

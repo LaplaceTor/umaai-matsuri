@@ -2085,7 +2085,7 @@ fn kensan_event_presented_to_trainer_at_turn_end() -> Result<()> {
     assert!(
         game.unresolved_events
             .iter()
-            .any(|event| event.id == 400015106),
+            .any(|event| event.id() == 400015106),
         "追加稽古事件应在训练后入队"
     );
     // AfterTrain 阶段：事件必须交给 Trainer 选择并结算

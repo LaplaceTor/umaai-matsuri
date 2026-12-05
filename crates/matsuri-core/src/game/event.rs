@@ -213,21 +213,120 @@ impl MatsuriGame {
             .unwrap_or(true)
     }
 
-    /// 回合开始的友人固定事件：正月（turn 24，已解锁时）加入本回合事件队列
-    pub(crate) fn append_begin_friend_event(&mut self, events: &mut Vec<EventData>) {
+    /// 回合开始事件链（零深拷贝，直接写入复用队列 `self.event_queue`）
+    pub(crate) fn collect_begin_events_queued(&mut self, rng: &mut impl Rng) {
+        self.event_queue.clear();
+        let Ok(data) = Data::get() else {
+            return;
+        };
+        let Ok(ev_cache) = cached_event_data() else {
+            return;
+        };
+        let turn = self.turn();
+        if ev_cache.story_random.is_empty() && (0..80).contains(&turn) {
+            for &ev in &ev_cache.story_by_turn[turn as usize] {
+                self.event_queue.push(umasim::game::QueuedEvent::from_static(ev));
+            }
+        } else {
+            for ev in self.list_turn_events(&data.events.story_events) {
+                self.event_queue.push(umasim::game::QueuedEvent::Owned(ev));
+            }
+        }
+        for ev in &self.data.scenario_events_shared {
+            match &ev.trigger {
+                TriggerType::Random { .. } => {
+                    self.event_queue
+                        .push(umasim::game::QueuedEvent::from_shared(std::sync::Arc::clone(ev), None));
+                }
+                TriggerType::Code => {}
+                TriggerType::Fixed { turns } => {
+                    if turns.contains(&turn) {
+                        self.event_queue
+                            .push(umasim::game::QueuedEvent::from_shared(std::sync::Arc::clone(ev), None));
+                    }
+                }
+            }
+        }
+        if !self.event_queue.is_empty() {
+            diag!("【事件链】T{} 固定事件 {} 件", turn, self.event_queue.len());
+            return;
+        }
+        if self.random_events_suppressed() {
+            diag!("【事件链】T{} 随机事件抑制（合宿 / 引擎禁事件回合）", turn);
+            return;
+        }
+        if self.base.friend.out_state == FriendOutState::BeforeUnlock {
+            let friendship = self
+                .friend_person_index()
+                .map_or(0, |index| self.persons[index].friendship());
+            let prob = if friendship < 60 {
+                ev_cache.friend_unlock_low
+            } else {
+                ev_cache.friend_unlock_high
+            };
+            if rng.random_bool(prob)
+                && let Some(event) = data.friend_event_fast(umaai_core::FriendEventKey::Out)
+            {
+                diag!("【事件链】T{} 友人出行解锁 #{}", turn, event.id);
+                self.event_queue.push(umasim::game::QueuedEvent::from_static(event));
+                return;
+            }
+        }
+        let Ok(bucket) = sample_bucket(&ev_cache.event_dist, rng) else {
+            return;
+        };
+        diag!("【事件链】T{} 随机事件桶 {bucket}", turn);
+        match bucket {
+            0 => {
+                let mut buf = [0usize; 16];
+                let mut len = 0usize;
+                for index in 0..self.persons.len() {
+                    if self.persons[index].origin == PersonOrigin::Card
+                        && self.person_is_available(index)
+                        && len < buf.len()
+                    {
+                        buf[len] = index;
+                        len += 1;
+                    }
+                }
+                let Some(&person_index) = buf[..len].choose(rng) else {
+                    return;
+                };
+                if let Ok(Some(queued)) = self.base.generate_card_event_queued(person_index as i32, rng) {
+                    self.event_queue.push(queued);
+                }
+            }
+            1 => {
+                if let Some(ev) = self.base.random_select_event_ref(&data.events.uma_events, rng) {
+                    self.event_queue.push(umasim::game::QueuedEvent::from_static(ev));
+                }
+            }
+            2 => {
+                if turn >= 12
+                    && let Ok(ev) = data.system_event_fast(umaai_core::SystemEventKey::DropMotivation)
+                {
+                    self.event_queue.push(umasim::game::QueuedEvent::from_static(ev));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 回合开始的友人固定事件：正月（turn 24，已解锁时）零拷贝追加到 `self.event_queue`
+    pub(crate) fn append_begin_friend_event_queued(&mut self) {
         if self.base.friend.out_state != FriendOutState::AfterUnlock {
             return;
         }
         if self.turn() == 24
             && let Ok(data) = Data::get()
-            && let Some(event) = data.events.friend_events.get("newyear")
+            && let Some(event) = data.friend_event_fast(umaai_core::FriendEventKey::NewYear)
         {
             diag!("【事件链】T{} 友人正月 #{}", self.turn(), event.id);
-            events.push(event.clone());
+            self.event_queue.push(umasim::game::QueuedEvent::from_static(event));
         }
     }
 
-    /// 回合开始的「回合后结算」事件入队（友人结局 / 育成结束 / 抽签；引擎基础局同型）
+    /// 回合开始的「回合后结算」事件入队（友人结局 / 育成结束 / 抽签；零深拷贝）
     pub(crate) fn queue_after_train_events(&mut self) {
         let Ok(data) = Data::get() else {
             return;
@@ -236,18 +335,21 @@ impl MatsuriGame {
         let queued_before = self.unresolved_events.len();
         if turn == 77 {
             if self.base.friend.out_state == FriendOutState::AfterUnlock
-                && let Some(event) = data.events.friend_events.get("end")
+                && let Some(event) = data.friend_event_fast(umaai_core::FriendEventKey::End)
             {
-                self.unresolved_events.push(event.clone());
+                self.unresolved_events
+                    .push(umasim::game::QueuedEvent::from_static(event));
             }
-            if let Ok(event) = data.system_event("ending") {
-                self.unresolved_events.push(event.clone());
+            if let Ok(event) = data.system_event_fast(umaai_core::SystemEventKey::Ending) {
+                self.unresolved_events
+                    .push(umasim::game::QueuedEvent::from_static(event));
             }
         }
         if turn == 48
-            && let Ok(event) = data.system_event("ticket")
+            && let Ok(event) = data.system_event_fast(umaai_core::SystemEventKey::Ticket)
         {
-            self.unresolved_events.push(event.clone());
+            self.unresolved_events
+                .push(umasim::game::QueuedEvent::from_static(event));
         }
         let queued = self.unresolved_events.len() - queued_before;
         if queued > 0 {
@@ -362,18 +464,15 @@ impl MatsuriGame {
         None
     }
 
-    /// 研鑽「追加の稽古」：推入剧本事件（`400015106`，训练员选择上 / 下档）
+    /// 研鑽「追加の稽古」：推入剧本事件（`400015106`，训练员选择上 / 下档；零深拷贝）
     pub(crate) fn trigger_kensan_event(&mut self, train: usize) -> Result<()> {
-        let event = self
-            .data
-            .scenario_events
-            .iter()
-            .find(|event| event.id == KENSAN_EVENT_ID)
-            .cloned()
-            .ok_or_else(|| anyhow!("剧本事件缺行: 追加の稽古 {KENSAN_EVENT_ID}"))?;
-        let mut event = event;
-        // 上档的理事长羁绊 +5 归到理事长人头（引擎按 `person_index` 定位事件归属）
-        event.person_index = self
+        let event = std::sync::Arc::clone(
+            self.data
+                .kensan_event
+                .as_ref()
+                .ok_or_else(|| anyhow!("剧本事件缺行: 追加の稽古 {KENSAN_EVENT_ID}"))?,
+        );
+        let person_index = self
             .person_index_of_type(umasim::game::PersonType::Yayoi)
             .map(|index| index as i32);
         diag!(
@@ -382,7 +481,8 @@ impl MatsuriGame {
             train,
             event.id
         );
-        self.unresolved_events.push(event);
+        self.unresolved_events
+            .push(umasim::game::QueuedEvent::from_shared(event, person_index));
         Ok(())
     }
 
@@ -683,7 +783,7 @@ mod tests {
         game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         game.kensan_pending = true;
         game.try_kensan(0).expect("推入追加稽古事件");
-        let event = game.unresolved_events.pop().expect("事件应已入队");
+        let event = game.unresolved_events.pop().expect("事件应已入队").materialize(&game.base.deck).into_owned();
         assert_eq!(event.id, KENSAN_EVENT_ID);
         game.base.set_last_train(0);
         game.uma_mut().flags.bad_trainer = true;
@@ -798,7 +898,7 @@ mod tests {
         game.base.turn = 48;
         game.queue_after_train_events();
         assert!(
-            game.unresolved_events.iter().any(|event| event.id == 4011),
+            game.unresolved_events.iter().any(|event| event.id() == 4011),
             "turn 48 应入队新年抽签"
         );
         game.unresolved_events.clear();
@@ -807,7 +907,7 @@ mod tests {
         let ids: Vec<u32> = game
             .unresolved_events
             .iter()
-            .map(|event| event.id)
+            .map(|event| event.id())
             .collect();
         assert!(ids.contains(&809052023), "turn 77 应入队友人结局: {ids:?}");
         assert!(ids.contains(&5011), "turn 77 应入队育成结束事件: {ids:?}");

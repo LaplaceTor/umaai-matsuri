@@ -94,6 +94,12 @@ pub struct MatsuriData {
     /// （回退引擎 `max_hint_per_card`）。
     #[serde(skip)]
     pub card_skills: BTreeMap<u32, i32>,
+    /// 剧本事件只读共享句柄（零深拷贝入队用）
+    #[serde(skip)]
+    pub scenario_events_shared: Vec<std::sync::Arc<EventData>>,
+    /// 研鑽「追加の稽古」（400015106）共享句柄
+    #[serde(skip)]
+    pub kensan_event: Option<std::sync::Arc<EventData>>,
 }
 
 /// 属性上限与编成位数
@@ -639,8 +645,19 @@ impl MatsuriData {
 
     /// 解析并校验剧本数据（测试 / 内嵌场景复用）
     pub fn parse(text: &str) -> Result<Self> {
-        let data: Self = serde_json::from_str(text).context("解析剧本数据失败")?;
+        let mut data: Self = serde_json::from_str(text).context("解析剧本数据失败")?;
         data.validate()?;
+        data.scenario_events_shared = data
+            .scenario_events
+            .iter()
+            .cloned()
+            .map(std::sync::Arc::new)
+            .collect();
+        data.kensan_event = data
+            .scenario_events_shared
+            .iter()
+            .find(|e| e.id == 400015106)
+            .cloned();
         Ok(data)
     }
 

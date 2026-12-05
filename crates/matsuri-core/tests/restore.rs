@@ -974,10 +974,10 @@ fn restore_injects_event_by_story_id() -> Result<()> {
         .base
         .unresolved_events
         .iter()
-        .find(|event| event.id == 400015106)
+        .find(|event| event.id() == 400015106)
         .expect("追加稽古应被注入");
-    assert!(injected.player_select, "追加稽古是多选项事件");
-    assert_eq!(injected.choices.len(), 2, "上 / 下两档");
+    assert!(injected.player_select(), "追加稽古是多选项事件");
+    assert_eq!(injected.choices_len(), 2, "上 / 下两档");
 
     // ② 友人出行第三段（引擎 `friend_events`，同为多选项）
     let (base, story_id) = mk(Some(809052013));
@@ -1000,7 +1000,7 @@ fn restore_injects_event_by_story_id() -> Result<()> {
             .base
             .unresolved_events
             .iter()
-            .any(|event| event.id == 809052013 && event.player_select),
+            .any(|event| event.id() == 809052013 && event.player_select()),
         "友人出行第三段应被注入"
     );
 
@@ -1048,7 +1048,7 @@ fn restore_prefers_local_event_over_frame_story() -> Result<()> {
         },
     );
     frame_event.player_select = true;
-    base.unresolved_events = vec![frame_event];
+    base.unresolved_events = vec![umasim::game::QueuedEvent::Owned(frame_event)];
     let restored = MatsuriGame::restore(
         RestoreInput {
             base,
@@ -1067,7 +1067,8 @@ fn restore_prefers_local_event_over_frame_story() -> Result<()> {
         .base
         .unresolved_events
         .iter()
-        .filter(|event| event.id == 400015106)
+        .filter(|event| event.id() == 400015106)
+        .filter_map(|event| event.as_event_data())
         .collect();
     assert_eq!(queued.len(), 1, "同 id 只应留一条（覆盖而非追加）");
     assert_eq!(queued[0].choices.len(), 2, "选项数按本仓（上 / 下两档）");

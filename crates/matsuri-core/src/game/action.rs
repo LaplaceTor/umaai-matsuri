@@ -263,13 +263,11 @@ impl MatsuriGame {
             .outing_add_level(card_id, step)
             .ok_or_else(|| anyhow!("出行资产缺行：card_id={card_id}, story_step={}", step + 1))?;
         // 先完成全部校验，再写状态：缺行时不留下「已用一段 / 已加 Lv」的半态
-        let key = (step + 1).to_string();
+        let key = umaai_core::FriendEventKey::outing_step(step)
+            .ok_or_else(|| anyhow!("友人出行段越界: {step}"))?;
         let event = Data::get()?
-            .events
-            .friend_events
-            .get(&key)
-            .cloned()
-            .ok_or_else(|| anyhow!("友人出行段事件缺行: friend_events[{key}]"))?;
+            .friend_event_fast(key)
+            .ok_or_else(|| anyhow!("友人出行段事件缺行: friend_events[{}]", key.as_str()))?;
         self.base.friend.out_used[step] = true;
         self.add_lowest_act_level(add_level);
         self.gain_lowest_act_gauge(self.data.rules.act_gauge_gain.other);
@@ -292,7 +290,8 @@ impl MatsuriGame {
             self.turn(),
             before.diff(&self.key_state())
         );
-        self.unresolved_events.push(event);
+        self.unresolved_events
+            .push(umasim::game::QueuedEvent::from_static(event));
         Ok(())
     }
 

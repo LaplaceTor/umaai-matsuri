@@ -204,156 +204,13 @@ impl Game for MatsuriGame {
     }
 
     fn apply_event(&mut self, event: &EventData, choice: usize, rng: &mut impl Rng) -> Result<()> {
-        let before = self.key_state();
-        // ① 引擎底座负责通用数值结算（含友人卡事件加成、ExtraStatus）
-        let mut result = self.base.apply_event(event, choice, rng);
-        // ② 幸运体质（`lucky_count` = 挡生病次数）：剧本侧是 add/remove_flags 的唯一结算点，
-        //    在 `update_flags` 前拦截。不变量：`bad_trainer` 与 `Ill::BAD_TRAINER` 同置同清 →
-        //    一起拦；**变胖（`Ill::FAT`）也是生病**，全部生病位一起挡（剧本口径）。
-        if let Some(r) = &mut result
-            && let Some(add) = &mut r.add_flags
-            && (add.bad_trainer || !add.ill.is_empty())
-            && self.uma().flags.lucky_count > 0
-        {
-            self.uma_mut().flags.lucky_count -= 1;
-            add.bad_trainer = false;
-            add.ill = Ill::NONE;
-            diag!(
-                "【状态】T{} 事件#{} 幸运体质挡下一次生病",
-                self.turn(),
-                event.id
-            );
-        }
-        if let Some(result) = &result {
-            // ③ 引擎 `BaseEvent::apply_event` 不结算 add/remove_flags，剧本侧补齐（变胖等状态）
-            self.base.uma.update_flags(result);
-            if umaai_core::diag::enabled() {
-                let add_flags = result
-                    .add_flags
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_default();
-                let remove_flags = result
-                    .remove_flags
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_default();
-                if !add_flags.is_empty() || !remove_flags.is_empty() {
-                    diag!(
-                        "【状态】T{} 事件#{} 状态+[{add_flags}] 状态-[{remove_flags}]",
-                        self.turn(),
-                        event.id
-                    );
-                }
-            }
-            // ③ 事件羁绊归属（红点 / 点击 / 出行 / 友人事件等带羁绊值）
-            if result.value.friendship != 0
-                && let Some(person_index) = self.base.event_person_target(event, &self.persons)
-            {
-                self.base
-                    .add_friendship(&mut self.persons, person_index, result.value.friendship);
-                diag!(
-                    "【事件羁绊】T{} 事件#{} 人头{person_index} +{}",
-                    self.turn(),
-                    event.id,
-                    result.value.friendship
-                );
-            }
-        }
-        // ④ 引擎继承特殊结算（4012 第二年 / 4013 第三年）：事件数据为零值，属性、PT 与
-        //    上限由公式结算（蓝因子 × 6 + 剧本因子 × scale；上限 = floor(蓝因子 × 5.33)）。
-        //    引擎把这段写在样例局 BasicGame 的 apply_event 里，剧本侧（BaseGame 底座）需自持。
-        if matches!(event.id, 4012 | 4013) {
-            // 继承因子：属性 = 蓝因子×6 + 剧本因子×scale；PT 折半起。事件流仍生一次 scale
-            // （保持随机轴与历史局一致），继承缩放固定 1.0（`[pre.inherit].scale` 参数已移除）；
-            // 折扣等级（`extra_count` 第 7 项）复用同一 scale。
-            let _engine_scale: f64 = rng.random_range(0.0..2.0);
-            let scale = 1.0;
-            let mut status = [0i32; 6];
-            for (axis, slot) in status.iter_mut().take(5).enumerate() {
-                *slot = self.base.inherit.blue_count[axis] * 6
-                    + (scale * f64::from(self.base.inherit.extra_count[axis])).round() as i32;
-            }
-            status[5] =
-                (f64::from(self.base.inherit.extra_count[5]) * (0.5 + 0.5 * scale)).round() as i32;
-            let value = ActionValue {
-                status_pt: status,
-                ..Default::default()
-            };
-            let limit = self.base.inherit.inherit_limit(rng);
-            self.uma_mut().add_value(&value);
-            self.uma_mut().five_status_limit.add_eq(&limit);
-            let discount_total =
-                (f64::from(self.config.pre.inherit.extra_count[6]) * scale).round() as i32;
-            self.apply_inherit_hint(discount_total);
-            diag!(
-                "【继承】T{} #{} {}｜属性 {:?} 上限 {:?} 折扣{}",
-                self.turn(),
-                event.id,
-                event.name,
-                value.status_pt,
-                limit,
-                discount_total
-            );
-        }
-        // ⑤ 剧本特例：友人出行解锁 + 疲劳回复 flag
-        if event.id == super::event::FRIEND_OUT_EVENT_ID {
-            self.base.friend.out_state = umasim::game::FriendOutState::AfterUnlock;
-            self.fatigue_recovery = true;
-            diag!(
-                "【状态】T{} 友人出行解锁 → 出行可用 + 疲劳回复 flag",
-                self.turn()
-            );
-        }
-        // ⑥ 事件额外效果（演目 gauge / 解 debuff）
-        self.apply_event_extra(event.id, choice);
-        diag!(
-            "【事件结算】T{} #{} {} 选项{}｜变化 {}",
-            self.turn(),
-            event.id,
-            event.name,
-            choice,
-            before.diff(&self.key_state())
-        );
-        // ⑦ 事件记录（手动 / 前端核对）：记录实际到账数值与状态变化
-        //
-        // 搜索 rollout 不记录（`record_events = false`）：明细构造含多次格式化与分配，
-        // 而 rollout 局面跑完即弃，`event_log` 无人消费。
-        if self.record_events {
-            let mut detail = result
-                .as_ref()
-                .map(|result| result.value.to_string())
-                .unwrap_or_default();
-            if let Some(result) = &result {
-                if let Some(flags) = &result.add_flags
-                    && !flags.to_string().is_empty()
-                {
-                    if !detail.is_empty() {
-                        detail.push('；');
-                    }
-                    detail.push_str("状态+");
-                    detail.push_str(&flags.to_string());
-                }
-                if let Some(flags) = &result.remove_flags
-                    && !flags.to_string().is_empty()
-                {
-                    if !detail.is_empty() {
-                        detail.push('；');
-                    }
-                    detail.push_str("状态-");
-                    detail.push_str(&flags.to_string());
-                }
-            }
-            self.push_event_log(EventRecord {
-                seq: 0,
-                turn: self.turn(),
-                id: event.id,
-                name: event.name.clone(),
-                choice,
-                detail: (!detail.is_empty()).then_some(detail),
-            });
-        }
-        Ok(())
+        let result = self.base.apply_event(event, choice, rng);
+        let name = if self.record_events || umaai_core::diag::enabled() {
+            Some(event.name.as_str())
+        } else {
+            None
+        };
+        self.finish_apply_event(event.id, event.person_index, name, choice, result, rng)
     }
 
     fn persons(&self) -> &[Self::Person] {
@@ -1280,6 +1137,225 @@ impl MatsuriGame {
     }
 }
 
+impl MatsuriGame {
+    /// 零拷贝运行单条轻量事件：仅在 `player_select && choices_len > 1` 时物化并交由 `Trainer` 决策
+    pub(crate) fn run_queued_event<T: Trainer<Self>>(
+        &mut self,
+        queued: &umasim::game::QueuedEvent,
+        trainer: &T,
+        decision: &mut StdRng,
+        event_rng: &mut umaai_core::rng::EventRng,
+    ) -> Result<()> {
+        let choice = if queued.player_select() && queued.choices_len() > 1 {
+            if let Some(ev) = queued.as_event_data() {
+                let sel = trainer.select_event_choice(self, ev, &ev.choices, decision)?;
+                if sel >= ev.choices.len() {
+                    return Err(anyhow!(
+                        "事件选项下标越界: selection={sel}（选项数 {}，事件 #{} {}）",
+                        ev.choices.len(),
+                        ev.id,
+                        ev.name
+                    ));
+                }
+                diag!("【事件】#{} {} → 选项 {}", ev.id, ev.name, sel + 1);
+                sel
+            } else {
+                let mat = queued.materialize(&self.base.deck);
+                let sel = trainer.select_event_choice(self, &mat, &mat.choices, decision)?;
+                if sel >= mat.choices.len() {
+                    return Err(anyhow!(
+                        "事件选项下标越界: selection={sel}（选项数 {}，事件 #{} {}）",
+                        mat.choices.len(),
+                        mat.id,
+                        mat.name
+                    ));
+                }
+                diag!("【事件】#{} {} → 选项 {}", mat.id, mat.name, sel + 1);
+                sel
+            }
+        } else {
+            if umaai_core::diag::enabled() {
+                let mat = queued.materialize(&self.base.deck);
+                diag!("【事件】#{} {}", mat.id, mat.name);
+            }
+            0
+        };
+        self.apply_queued_event(queued, choice, event_rng)
+    }
+
+    /// 零拷贝结算单条轻量事件（与 `Game::apply_event` 逐位一致）
+    pub(crate) fn apply_queued_event(
+        &mut self,
+        queued: &umasim::game::QueuedEvent,
+        choice: usize,
+        rng: &mut impl Rng,
+    ) -> Result<()> {
+        let result = self.base.apply_queued_event(queued, choice, rng);
+        let mat_name = if self.record_events || umaai_core::diag::enabled() {
+            Some(queued.materialize(&self.base.deck).name.clone())
+        } else {
+            None
+        };
+        self.finish_apply_event(
+            queued.id(),
+            queued.person_index(),
+            mat_name.as_deref(),
+            choice,
+            result,
+            rng,
+        )
+    }
+
+    fn finish_apply_event(
+        &mut self,
+        event_id: u32,
+        person_index_override: Option<i32>,
+        event_name: Option<&str>,
+        choice: usize,
+        mut result: Option<umaai_core::gamedata::EventChoice>,
+        rng: &mut impl Rng,
+    ) -> Result<()> {
+        let before = if umaai_core::diag::enabled() {
+            Some(self.key_state())
+        } else {
+            None
+        };
+        if let Some(r) = &mut result
+            && let Some(add) = &mut r.add_flags
+            && (add.bad_trainer || !add.ill.is_empty())
+            && self.uma().flags.lucky_count > 0
+        {
+            self.uma_mut().flags.lucky_count -= 1;
+            add.bad_trainer = false;
+            add.ill = Ill::NONE;
+            diag!("【状态】T{} 事件#{} 幸运体质挡下一次生病", self.turn(), event_id);
+        }
+        if let Some(result) = &result {
+            self.base.uma.update_flags(result);
+            if umaai_core::diag::enabled() {
+                let add_flags = result
+                    .add_flags
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default();
+                let remove_flags = result
+                    .remove_flags
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default();
+                if !add_flags.is_empty() || !remove_flags.is_empty() {
+                    diag!(
+                        "【状态】T{} 事件#{} 状态+[{add_flags}] 状态-[{remove_flags}]",
+                        self.turn(),
+                        event_id
+                    );
+                }
+            }
+            if result.value.friendship != 0 {
+                let person_target = if let Some(idx) = person_index_override {
+                    usize::try_from(idx).ok()
+                } else if self.base.friend_event_ids.contains(&event_id) {
+                    self.base.friend.card_id.and_then(|cid| {
+                        self.persons.iter().position(|p| p.card_id() == Some(cid))
+                    })
+                } else {
+                    None
+                };
+                if let Some(person_index) = person_target {
+                    self.base.add_friendship(&mut self.persons, person_index, result.value.friendship);
+                    diag!(
+                        "【事件羁绊】T{} 事件#{} 人头{person_index} +{}",
+                        self.turn(),
+                        event_id,
+                        result.value.friendship
+                    );
+                }
+            }
+        }
+        if matches!(event_id, 4012 | 4013) {
+            let _engine_scale: f64 = rng.random_range(0.0..2.0);
+            let scale = 1.0;
+            let mut status = [0i32; 6];
+            for (axis, slot) in status.iter_mut().take(5).enumerate() {
+                *slot = self.base.inherit.blue_count[axis] * 6
+                    + (scale * f64::from(self.base.inherit.extra_count[axis])).round() as i32;
+            }
+            status[5] =
+                (f64::from(self.base.inherit.extra_count[5]) * (0.5 + 0.5 * scale)).round() as i32;
+            let value = ActionValue {
+                status_pt: status,
+                ..Default::default()
+            };
+            let limit = self.base.inherit.inherit_limit(rng);
+            self.uma_mut().add_value(&value);
+            self.uma_mut().five_status_limit.add_eq(&limit);
+            let discount_total =
+                (f64::from(self.config.pre.inherit.extra_count[6]) * scale).round() as i32;
+            self.apply_inherit_hint(discount_total);
+            diag!(
+                "【继承】T{} #{} {}｜属性 {:?} 上限 {:?} 折扣{}",
+                self.turn(),
+                event_id,
+                event_name.unwrap_or(""),
+                value.status_pt,
+                limit,
+                discount_total
+            );
+        }
+        if event_id == super::event::FRIEND_OUT_EVENT_ID {
+            self.base.friend.out_state = umasim::game::FriendOutState::AfterUnlock;
+            self.fatigue_recovery = true;
+            diag!("【状态】T{} 友人出行解锁 → 出行可用 + 疲劳回复 flag", self.turn());
+        }
+        self.apply_event_extra(event_id, choice);
+        if let Some(before) = before {
+            diag!(
+                "【事件结算】T{} #{} {} 选项{}｜变化 {}",
+                self.turn(),
+                event_id,
+                event_name.unwrap_or(""),
+                choice,
+                before.diff(&self.key_state())
+            );
+        }
+        if self.record_events {
+            let mut detail = result
+                .as_ref()
+                .map(|result| result.value.to_string())
+                .unwrap_or_default();
+            if let Some(result) = &result {
+                if let Some(flags) = &result.add_flags
+                    && !flags.to_string().is_empty()
+                {
+                    if !detail.is_empty() {
+                        detail.push('；');
+                    }
+                    detail.push_str("状态+");
+                    detail.push_str(&flags.to_string());
+                }
+                if let Some(flags) = &result.remove_flags
+                    && !flags.to_string().is_empty()
+                {
+                    if !detail.is_empty() {
+                        detail.push('；');
+                    }
+                    detail.push_str("状态-");
+                    detail.push_str(&flags.to_string());
+                }
+            }
+            self.push_event_log(EventRecord {
+                seq: 0,
+                turn: self.turn(),
+                id: event_id,
+                name: event_name.unwrap_or("").to_string(),
+                choice,
+                detail: (!detail.is_empty()).then_some(detail),
+            });
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1364,7 +1440,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(1);
         game.do_hint_with_bonus(index, 0, &mut rng)
             .expect("灵感发放");
-        let new_events = &game.unresolved_events[before..];
+        let new_events: Vec<_> = game.unresolved_events[before..].iter().map(|q| q.materialize(&game.base.deck).into_owned()).collect();
         assert!(!new_events.is_empty(), "满卡仍会发事件");
         assert!(
             new_events.iter().all(|event| event.name.contains("属性")),

@@ -952,30 +952,30 @@ impl MatsuriGame {
             hint_len,
             all_hint
         );
-        // 加练（非夏合宿；引擎基础局口径，走静态概率缓存）
+        // 加练（非夏合宿；引擎基础局口径，走静态概率缓存 + 零深拷贝入队）
+        let data = Data::get()?;
         let ev_cache = super::event::cached_event_data()?;
         if !self.is_xiahesu() && rng.random_bool(ev_cache.extra_train) {
-            let mut event = umasim::game::extra_training_event(train)?;
-            if let Some(yayoi) = self.person_index_of_type(PersonType::Yayoi) {
-                event.person_index = Some(yayoi as i32);
-            }
-            self.unresolved_events.push(event);
+            let event = data.extra_train_event(train)?;
+            let person_index = self.person_index_of_type(PersonType::Yayoi).map(|i| i as i32);
+            self.unresolved_events
+                .push(umasim::game::QueuedEvent::from_static_with_person(event, person_index));
         }
         // 点击事件（理事长 / 记者）
         if yayoi_clicked {
-            let mut event = Data::get()?.system_event("yayoi_click")?.clone();
-            if let Some(index) = self.person_index_of_type(PersonType::Yayoi) {
-                event.person_index = Some(index as i32);
-            }
-            self.unresolved_events.push(event);
+            let event = data.system_event_fast(umaai_core::SystemEventKey::YayoiClick)?;
+            let person_index = self.person_index_of_type(PersonType::Yayoi).map(|i| i as i32);
+            self.unresolved_events
+                .push(umasim::game::QueuedEvent::from_static_with_person(event, person_index));
         }
         if reporter_clicked {
-            let mut event = Data::get()?.system_event("reporter_click")?.clone();
-            event.choices[0][0].value.status_pt[train] = 2;
-            if let Some(index) = self.person_index_of_type(PersonType::Reporter) {
-                event.person_index = Some(index as i32);
-            }
-            self.unresolved_events.push(event);
+            let event = data.system_event_fast(umaai_core::SystemEventKey::ReporterClick)?;
+            let person_index = self.person_index_of_type(PersonType::Reporter).map(|i| i as i32);
+            self.unresolved_events.push(umasim::game::QueuedEvent::ReporterClick {
+                event,
+                train,
+                person_index,
+            });
         }
         // 友人点击事件（Q4 已定：与追加稽古预掷相互独立）：
         // 首次点击 → 首次事件并转入 BeforeUnlock；之后每次点击按引擎常量概率（默认 40%）推训练后事件。
@@ -983,15 +983,17 @@ impl MatsuriGame {
             match self.base.friend.out_state {
                 FriendOutState::UnClicked => {
                     self.base.friend.out_state = FriendOutState::BeforeUnlock;
-                    if let Some(event) = Data::get()?.events.friend_events.get("first") {
-                        self.unresolved_events.push(event.clone());
+                    if let Some(event) = data.friend_event_fast(umaai_core::FriendEventKey::First) {
+                        self.unresolved_events
+                            .push(umasim::game::QueuedEvent::from_static(event));
                     }
                 }
                 _ => {
                     if rng.random_bool(ev_cache.friend_click)
-                        && let Some(event) = Data::get()?.events.friend_events.get("click")
+                        && let Some(event) = data.friend_event_fast(umaai_core::FriendEventKey::Click)
                     {
-                        self.unresolved_events.push(event.clone());
+                        self.unresolved_events
+                            .push(umasim::game::QueuedEvent::from_static(event));
                     }
                 }
             }
@@ -1077,26 +1079,29 @@ impl MatsuriGame {
             } else {
                 0
             };
-            let mut event = if rng.random_bool(attr_prob) || hint_level == 0 || effective_level == 0
-            {
-                umasim::game::hint_attr_event(
-                    self.persons[person_index].train_type() as usize,
+            let queued = if rng.random_bool(attr_prob) || hint_level == 0 || effective_level == 0 {
+                let train = self.persons[person_index].train_type() as usize;
+                if train >= 5 {
+                    return Err(anyhow::anyhow!("train越界: {train}"));
+                }
+                umasim::game::QueuedEvent::HintAttr {
+                    train,
                     person_index,
-                )?
+                    card_slot: card,
+                }
             } else {
                 if let Some(index) = card {
                     // 容量按名义等级累计（分桶容量 = 5 × 技能数），有效等级另记入总账
                     self.base.deck[index].total_hints += hint_level;
                 }
                 skill_levels += effective_level;
-                umasim::game::hint_skill_event(effective_level, person_index)
+                umasim::game::QueuedEvent::HintSkill {
+                    hint_level: effective_level,
+                    person_index,
+                    card_slot: card,
+                }
             };
-            if (self.record_events || umaai_core::diag::enabled())
-                && let Some(index) = card
-            {
-                event.name = format!("{} - {}", event.name, self.base.deck[index].short_name());
-            }
-            self.unresolved_events.push(event);
+            self.unresolved_events.push(queued);
         }
         diag!(
             "【灵感发放】T{} person={} lv={} cnt={} skill={}",
@@ -1448,7 +1453,7 @@ mod tests {
         game.kensan_pending = true;
         game.try_kensan(0).expect("推入追加稽古事件");
         assert!(!game.kensan_pending, "触发后消耗本回合追加稽古");
-        let event = game.unresolved_events.last().expect("应有待结算事件");
+        let event = game.unresolved_events.last().expect("应有待结算事件").materialize(&game.base.deck);
         assert_eq!(event.id, 400015106, "追加稽古事件 id");
         assert!(event.player_select, "追加稽古应由训练员选择上 / 下档");
         assert_eq!(event.choices.len(), 2);
@@ -1587,7 +1592,7 @@ mod tests {
         assert!(
             game.unresolved_events
                 .iter()
-                .any(|event| event.id == first_id),
+                .any(|event| event.id() == first_id),
             "首次点击应推首次事件"
         );
 
@@ -1600,7 +1605,7 @@ mod tests {
             if game
                 .unresolved_events
                 .iter()
-                .any(|event| event.id == click_id)
+                .any(|event| event.id() == click_id)
             {
                 hits += 1;
             }

@@ -8,7 +8,6 @@
 
 use anyhow::{Result, anyhow};
 use rand::rngs::StdRng;
-use umaai_core::gamedata::EventData;
 use umaai_core::rng::{EventRng, StrategyRng, StreamTag};
 use umasim::game::base::RuleStreams;
 use umasim::game::{Game, StageId, Trainer};
@@ -303,10 +302,10 @@ impl MatsuriGame {
                 self.roll_fat_recovery(strategy);
                 // 回合开始事件链：固定事件 + 友人解锁 + 随机分布（事件流）；正月事件随本回合跑，
                 // 结局 / 抽签 / 育成结束入队到 `AfterTrain`（引擎基础局同型）。
-                let mut events = self.generate_events(&mut streams.event);
-                self.append_begin_friend_event(&mut events);
+                self.collect_begin_events_queued(&mut streams.event);
+                self.append_begin_friend_event_queued();
                 self.queue_after_train_events();
-                self.run_event_queue(events, trainer, decision, &mut streams.event)?;
+                self.run_current_event_queue(trainer, decision, &mut streams.event)?;
                 self.begin_tail(trainer, decision, strategy)?;
             }
             Stage::Distribute => {
@@ -343,8 +342,8 @@ impl MatsuriGame {
                 // 本回合动作与训练后处理挂出的事件统一在这里结算：
                 // 比赛奖励 / 出行 / 红点 / 友人点击 / 加练 / 失败事件等。
                 if !self.unresolved_events.is_empty() {
-                    let after_events = std::mem::take(&mut self.unresolved_events);
-                    self.run_event_queue(after_events, trainer, decision, &mut streams.event)?;
+                    self.drain_unresolved_into_queue();
+                    self.run_current_event_queue(trainer, decision, &mut streams.event)?;
                 }
             }
             Stage::End => {
@@ -365,8 +364,8 @@ impl MatsuriGame {
                 self.settle_turn_end()?;
                 // End 阶段挂出的事件（自选比赛达标的生涯比赛胜利奖励）在本回合内结算
                 if !self.unresolved_events.is_empty() {
-                    let end_events = std::mem::take(&mut self.unresolved_events);
-                    self.run_event_queue(end_events, trainer, decision, &mut streams.event)?;
+                    self.drain_unresolved_into_queue();
+                    self.run_current_event_queue(trainer, decision, &mut streams.event)?;
                 }
                 // 教诲窗口：先应用融合（配置预设），再把 120 个分配候选交给 Trainer
                 self.settle_advice_window(trainer, decision)?;
@@ -389,21 +388,24 @@ impl MatsuriGame {
     ///
     /// 事件搜索的 fork 会带着 `event_queue` / `event_cursor` 克隆，应用当前选项后
     /// 从下一个事件继续，避免「应用后直接跳到下一 stage、漏掉同 stage 剩余事件」。
-    pub(crate) fn run_event_queue<T: Trainer<Self>>(
+    /// 将 `unresolved_events` 零分配交换至 `event_queue`（保留双方容量）
+    pub(crate) fn drain_unresolved_into_queue(&mut self) {
+        self.event_queue.clear();
+        std::mem::swap(&mut self.event_queue, &mut self.base.unresolved_events);
+        self.event_cursor = 0;
+    }
+
+    /// 逐项结算当前 `self.event_queue` 中的轻量事件（零深拷贝）
+    pub(crate) fn run_current_event_queue<T: Trainer<Self>>(
         &mut self,
-        events: Vec<EventData>,
         trainer: &T,
         decision: &mut StdRng,
         event_rng: &mut EventRng,
     ) -> Result<()> {
-        self.event_queue = events;
         self.event_cursor = 0;
         while self.event_cursor < self.event_queue.len() {
-            // 取走当前槽（留空占位）：事件深拷贝（name + choices 嵌套 Vec）只在这里发生一次；
-            // 事件搜索 fork 只检查 `event_queue.get(cursor).is_some()` 并从 `cursor + 1` 续跑，
-            // 不读当前槽内容，因此占位与原件等价。
-            let event = std::mem::take(&mut self.event_queue[self.event_cursor]);
-            self.run_event(&event, trainer, decision, event_rng)?;
+            let queued = std::mem::take(&mut self.event_queue[self.event_cursor]);
+            self.run_queued_event(&queued, trainer, decision, event_rng)?;
             self.event_cursor += 1;
         }
         self.event_queue.clear();
@@ -417,7 +419,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use rand::SeedableRng;
-    use umaai_core::gamedata::EventChoice;
+    use umaai_core::gamedata::{EventChoice, EventData};
 
     use super::*;
     use crate::game::Action;
