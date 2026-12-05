@@ -1571,7 +1571,7 @@ fn outing_actions() -> Result<()> {
     drive_to_turn(&mut game, 27)?;
     game.base.friend.out_state = FriendOutState::AfterUnlock;
     // 新训练员可能已在前面回合用掉部分友人出行；本用例从 5 段全未用开始，保持测例意图
-    game.base.friend.out_used = vec![false; 5];
+    game.base.friend.out_used = [false; 5];
     let friend_index = game
         .persons()
         .iter()
@@ -1610,7 +1610,7 @@ fn outing_actions() -> Result<()> {
             },
         )?;
     }
-    assert_eq!(game.base.friend.out_used, vec![true; 5], "5 段全部用掉");
+    assert_eq!(game.base.friend.out_used, [true; 5], "5 段全部用掉");
     // 每段「最低演目 Lv+1」+ 出行入槽 +1，逐段按三则落点 / 满槽跳过推进
     let gauge_max = repo.data.rules.act_gauge_max;
     let expected_level = expected_outing_levels(level_before, gauge_before, gauge_max);
@@ -1838,7 +1838,7 @@ fn gauge_gains_from_training_participants() -> Result<()> {
     let trainer = MatsuriTrainer::new(MatsuriConfig::default());
     game.run_stage(&trainer, &mut decision)?;
     assert!(game.next(), "Distribute → Train");
-    let distribution = game.distribution()[0].clone();
+    let distribution = game.distribution()[0];
     let mut expect = [0; 5];
     for index in &distribution {
         if *index < 0 {
@@ -2071,7 +2071,7 @@ fn kensan_event_presented_to_trainer_at_turn_end() -> Result<()> {
         .iter()
         .position(|person| person.act == Some(0))
         .expect("演目 0 应有担当");
-    game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+    game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
     game.kensan_pending = true;
     // Train 阶段：选训练 0（参与者含研鑽担当）
     game.stage = Stage::Train;

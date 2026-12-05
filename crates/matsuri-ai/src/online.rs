@@ -520,7 +520,7 @@ mod tests {
     fn train_game() -> MatsuriGame {
         let mut game = sample_game();
         game.stage = Stage::Train;
-        game.base.distribution = vec![vec![0]; 5];
+        game.base.distribution = (vec![vec![0]; 5]).into();
         game.base.unresolved_events.clear();
         game
     }

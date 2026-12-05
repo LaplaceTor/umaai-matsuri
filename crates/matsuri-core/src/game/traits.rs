@@ -387,11 +387,11 @@ impl Game for MatsuriGame {
         }
     }
 
-    fn distribution(&self) -> &Vec<Vec<i32>> {
+    fn distribution(&self) -> &umasim::game::TrainDistribution {
         &self.base.distribution
     }
 
-    fn distribution_mut(&mut self) -> &mut Vec<Vec<i32>> {
+    fn distribution_mut(&mut self) -> &mut umasim::game::TrainDistribution {
         &mut self.base.distribution
     }
 
@@ -1380,7 +1380,7 @@ mod tests {
     fn apply_root_action_uses_strategy_stream() {
         let mut a = sample_game();
         // 训练后处理按训练位读取分布；搜索只在 Distribute 之后的决策点调用
-        a.base.distribution = vec![Vec::new(); 5];
+        a.base.distribution = umasim::game::TrainDistribution::new();
         a.set_rule_master(7);
         let mut b = a.clone();
         let mut rng1 = StdRng::seed_from_u64(1);

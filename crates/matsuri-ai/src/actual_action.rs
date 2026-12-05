@@ -801,7 +801,7 @@ mod tests {
     fn preview_nearest_neighbor_matches_rest_outing_and_camp() {
         let mut game = matsuri_core::testing::sample_game();
         game.turn = 37;
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
 
         let mut pre = base_frame(37);
         pre.status.vital = 40;
@@ -989,7 +989,7 @@ mod tests {
     fn special_frame_and_event_polluted_rest_skip_preview_inference() {
         let mut game = matsuri_core::testing::sample_game();
         game.turn = 10;
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         let mut pre = base_frame(10);
         pre.status.vital = 70;
         pre.status.max_vital = 100;

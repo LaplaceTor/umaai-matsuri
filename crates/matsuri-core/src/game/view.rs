@@ -607,8 +607,8 @@ mod tests {
         game.base.uma.skill_pt = 321;
         game.base.uma.flags.ill = umaai_core::Ill::FAT;
         game.base.friend.out_state = FriendOutState::AfterUnlock;
-        game.base.friend.out_used = vec![true, true, false, false, false];
-        game.base.distribution = vec![vec![0, 1], vec![2], vec![], vec![3, 4], vec![5]];
+        game.base.friend.out_used = [true, true, false, false, false];
+        game.base.distribution = (vec![vec![0, 1], vec![2], vec![], vec![3, 4], vec![5]]).into();
 
         let view = game.view();
         // 回合 / 阶段

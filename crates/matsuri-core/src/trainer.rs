@@ -732,8 +732,8 @@ mod tests {
             .iter()
             .position(|person| person.act == Some(0))
             .expect("演目 0 的担当");
-        game.base.distribution = vec![Vec::new(); 5];
-        game.base.distribution[0] = vec![person as i32];
+        game.base.distribution = umasim::game::TrainDistribution::new();
+        game.base.distribution[0] = (vec![person as i32]).into();
 
         assert!(
             MatsuriTrainer::has_zero_failure_train(&game).expect("失败率计算"),
@@ -763,8 +763,8 @@ mod tests {
             .iter()
             .position(|person| person.act == Some(0))
             .expect("演目 0 的担当");
-        game.base.distribution = vec![Vec::new(); 5];
-        game.base.distribution[0] = vec![person as i32];
+        game.base.distribution = umasim::game::TrainDistribution::new();
+        game.base.distribution[0] = (vec![person as i32]).into();
 
         let trainer = MatsuriTrainer::new(MatsuriConfig::default());
         let actions = vec![Action::Train(0), Action::Rest];

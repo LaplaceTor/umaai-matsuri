@@ -119,7 +119,7 @@ fn restore_frame(
 ) -> Result<MatsuriGame> {
     let data = Arc::clone(&game.data);
     let mut base = game.base.clone();
-    base.distribution = distribution;
+    base.distribution = (distribution).into();
     MatsuriGame::restore(
         RestoreInput {
             base,
@@ -156,7 +156,7 @@ fn restore_round_trip_at_decision_point() -> Result<()> {
 
     let mut base = game.base.clone();
     // 真机帧的分布是协议 id，底座里也放协议 id（`to_base_game` 就是这么干的）
-    base.distribution = raw_dist;
+    base.distribution = (raw_dist).into();
     let restored = MatsuriGame::restore(
         RestoreInput {
             base,
@@ -393,7 +393,7 @@ fn restore_carries_level_baseline_when_frame_zero() -> Result<()> {
     festa.train_level_total = Some([0; 5]);
 
     let mut base = game.base.clone();
-    base.distribution = Vec::new();
+    base.distribution = (Vec::new()).into();
     let restored = MatsuriGame::restore(
         RestoreInput {
             base,
@@ -427,7 +427,7 @@ fn restore_after_training_stage() -> Result<()> {
     let festa = game.export_festa();
     let persons = frame_persons(&game);
     let mut base = game.base.clone();
-    base.distribution = Vec::new();
+    base.distribution = (Vec::new()).into();
     let restored = MatsuriGame::restore(
         RestoreInput {
             base,
@@ -462,7 +462,7 @@ fn restore_rejects_deck_without_ssr_friend() -> Result<()> {
         .iter()
         .position(|card| card.card_type >= 5)
         .ok_or_else(|| anyhow!("测试卡组应带友人卡"))?;
-    let replacement = base.deck[0].clone();
+    let replacement = base.deck[0];
     base.deck[friend_index] = replacement;
     let err = MatsuriGame::restore(
         RestoreInput {
@@ -501,7 +501,7 @@ fn restore_rejects_unknown_guest() -> Result<()> {
     });
     let persons = frame_persons(&game);
     let mut base = game.base.clone();
-    base.distribution = Vec::new();
+    base.distribution = (Vec::new()).into();
     let err = MatsuriGame::restore(
         RestoreInput {
             base,
@@ -540,7 +540,7 @@ fn restore_rejects_roster_order_mismatch() -> Result<()> {
         persons[1].chara_id = 1001;
     }
     let mut base = game.base.clone();
-    base.distribution = Vec::new();
+    base.distribution = (Vec::new()).into();
     let err = MatsuriGame::restore(
         RestoreInput {
             base,
@@ -693,13 +693,14 @@ fn distribution_maps_protocol_ids() -> Result<()> {
         .ok_or_else(|| anyhow!("测试局面应有编成外神驹"))?
         .chara_id();
     let mut base = game.base.clone();
-    base.distribution = vec![
+    base.distribution = (vec![
         vec![0, 6, 7, 101, -1],
         vec![guest as i32, -1, -1, -1, -1],
         vec![-1, -1, -1, -1, -1],
         vec![-1, -1, -1, -1, -1],
         vec![-1, -1, -1, -1, -1],
-    ];
+    ])
+    .into();
     let restored = MatsuriGame::restore(
         RestoreInput {
             base,
@@ -762,7 +763,7 @@ fn restore_maps_check_point_results() -> Result<()> {
         ..FestaState::default()
     };
     let mut base = game.base.clone();
-    base.distribution = Vec::new();
+    base.distribution = (Vec::new()).into();
     let restored = MatsuriGame::restore(
         RestoreInput {
             base,
@@ -797,7 +798,7 @@ fn restore_chara_effects_by_kind() -> Result<()> {
     let festa = game.export_festa();
     let persons = frame_persons(&game);
     let mut base = game.base.clone();
-    base.distribution = protocol_distribution(&game);
+    base.distribution = (protocol_distribution(&game)).into();
     // 旧插件 / 粗粒度落点：`isIll: true` → `UNKNOWN`
     base.uma.flags.ill = umaai_core::Ill::UNKNOWN;
     let effects = [1, 3];
@@ -844,7 +845,7 @@ fn restore_fat_comes_from_effect_4() -> Result<()> {
     let festa = game.export_festa();
     let persons = frame_persons(&game);
     let mut base = game.base.clone();
-    base.distribution = protocol_distribution(&game);
+    base.distribution = (protocol_distribution(&game)).into();
     let effects = [4];
     let restored = MatsuriGame::restore(
         RestoreInput {
@@ -880,7 +881,7 @@ fn restore_with_effects(effects: &[i32], initial_ill: umaai_core::Ill) -> Result
     let festa = game.export_festa();
     let persons = frame_persons(&game);
     let mut base = game.base.clone();
-    base.distribution = protocol_distribution(&game);
+    base.distribution = (protocol_distribution(&game)).into();
     base.uma.flags.ill = initial_ill;
     MatsuriGame::restore(
         RestoreInput {
@@ -948,7 +949,7 @@ fn restore_injects_event_by_story_id() -> Result<()> {
     let persons = frame_persons(&game);
     let mk = |story_id: Option<i32>| {
         let mut base = game.base.clone();
-        base.distribution = protocol_distribution(&game);
+        base.distribution = (protocol_distribution(&game)).into();
         base.unresolved_events.clear();
         (base, story_id)
     };
@@ -1036,7 +1037,7 @@ fn restore_prefers_local_event_over_frame_story() -> Result<()> {
     let festa = game.export_festa();
     let persons = frame_persons(&game);
     let mut base = game.base.clone();
-    base.distribution = protocol_distribution(&game);
+    base.distribution = (protocol_distribution(&game)).into();
     // 模拟引擎按帧 `story` 建的那份：同 id、只有 1 组选项、数值取帧口径（体力 +3）
     let mut frame_event = EventData::from_action_value(
         400015106,

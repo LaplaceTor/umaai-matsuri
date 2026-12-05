@@ -680,7 +680,7 @@ mod tests {
             .iter()
             .position(|person| person.act == Some(0))
             .expect("act0 担当");
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         game.kensan_pending = true;
         game.try_kensan(0).expect("推入追加稽古事件");
         let event = game.unresolved_events.pop().expect("事件应已入队");

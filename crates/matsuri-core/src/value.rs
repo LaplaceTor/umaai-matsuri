@@ -1509,7 +1509,7 @@ mod tests {
             .position(|person| person.act == Some(0))
             .expect("演目 0 应有担当");
         // 研鑽担当放在训练位 2（非它自己的演目位）
-        game.base.distribution = vec![vec![], vec![], vec![person as i32], vec![], vec![]];
+        game.base.distribution = (vec![vec![], vec![], vec![person as i32], vec![], vec![]]).into();
         let model = Model::new(&game, &game.config.deck.trainer).expect("模型");
         assert!(
             model.kensan_bonus(&Action::ActTrain(2)) > 0.0,

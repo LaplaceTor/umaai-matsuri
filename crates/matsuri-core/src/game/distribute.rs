@@ -834,7 +834,7 @@ mod tests {
         game.distribute_hints(&mut rng).expect("灵感分配失败");
         // 全亮只作用于「排练位上的编成卡」，不再给其他训练位的卡点亮
         let practice = game.practice_acts();
-        let distribution = game.distribution().to_vec();
+        let distribution = game.distribution().to_vecs();
         for (index, person) in game.persons().iter().enumerate() {
             if person.person_type() != PersonType::Card {
                 continue;
@@ -1043,7 +1043,7 @@ mod tests {
                 }
                 let trace = probe_draws(&mut g, i, rng)?;
                 if g.persons[i].act.is_some_and(|a| practice[a]) {
-                    let before = g.distribution().clone();
+                    let before = *g.distribution();
                     g.burn_locked_person(i, &mut rng)?;
                     assert_eq!(&before, g.distribution());
                 } else {
@@ -1241,7 +1241,7 @@ mod tests {
                 let trace = probe_draws(&mut g, i, start)?;
                 let (mut burn, mut engine) = (start, start);
                 let mut ordinary = g.clone();
-                let before = g.distribution().clone();
+                let before = *g.distribution();
                 g.burn_locked_person(i, &mut burn)?;
                 let result = Game::distribute_person(&mut ordinary, i as i32, true, &mut engine)?;
                 assert_eq!(g.distribution(), &before);

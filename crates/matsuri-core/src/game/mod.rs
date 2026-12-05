@@ -578,7 +578,7 @@ impl MatsuriGame {
     pub fn set_race_grades(&mut self, grades: Vec<i32>) -> Result<()> {
         self.base.race_grades = Arc::new(grades);
         let grades = Arc::clone(&self.base.race_grades);
-        for free in &mut self.base.uma.free_races {
+        for free in Arc::make_mut(&mut self.base.uma.free_races) {
             free.update_turn_mask(grades.as_slice())?;
         }
         Ok(())
@@ -987,9 +987,9 @@ fn build_card_effect_cache(deck: &[SupportCard]) -> Arc<[CardEffectCache]> {
             match ty {
                 1 | 2 => {
                     let threshold = param.get(1).copied().unwrap_or(0);
-                    let mut low = card.clone();
+                    let mut low = *card;
                     low.friendship = i32::MIN;
-                    let mut high = card.clone();
+                    let mut high = *card;
                     high.friendship = i32::MAX;
                     CardEffectCache {
                         below: low.calc_threshold_effect(deck),
@@ -1000,9 +1000,9 @@ fn build_card_effect_cache(deck: &[SupportCard]) -> Arc<[CardEffectCache]> {
                 }
                 20 => {
                     let threshold = param.get(2).copied().unwrap_or(0);
-                    let mut low = card.clone();
+                    let mut low = *card;
                     low.friendship = i32::MIN;
-                    let mut high = card.clone();
+                    let mut high = *card;
                     high.friendship = i32::MAX;
                     CardEffectCache {
                         below: low.calc_threshold_effect(deck),
@@ -1626,7 +1626,7 @@ mod tests {
         assert_eq!(game.acts.gauge[0], max, "满级演目仍可把槽攒满");
         assert!(game.practice_acts()[0], "满级 + 满槽仍按排练处理");
         // 排练成功：槽清空、Lv 保持 10（给训练位放一名担当，走完整训练后处理）
-        game.base.distribution = vec![vec![0], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![0], vec![], vec![], vec![], vec![]]).into();
         let mut rng = StdRng::seed_from_u64(3);
         game.do_act_train(0, &mut rng).expect("稽古结算");
         assert_eq!(game.acts.gauge[0], 0, "排练成功后槽清空");

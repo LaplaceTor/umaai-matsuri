@@ -1142,13 +1142,14 @@ mod tests {
         let first = person_of_act(&game, 0, 0);
         let second = person_of_act(&game, 0, 1);
         let other = person_of_act(&game, 1, 0);
-        game.base.distribution = vec![
+        game.base.distribution = (vec![
             vec![first as i32, second as i32, other as i32],
             vec![],
             vec![],
             vec![],
             vec![],
-        ];
+        ])
+        .into();
         let advice = game.participant_advice(0);
         assert_eq!(advice.participant_count, 3);
         assert_eq!(advice.relationship_gain, 3, "絆 +3 平摊、不按人数叠加");

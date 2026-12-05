@@ -1398,8 +1398,10 @@ impl MatsuriSearchTrainer {
         let probe_started = Instant::now();
 
         let num_actions = actions.len();
-        let mut action_results: Vec<ActionResult> =
-            (0..num_actions).map(|_| ActionResult::new()).collect();
+        let record_samples = radical_factor.abs() >= 1e-6;
+        let mut action_results: Vec<ActionResult> = (0..num_actions)
+            .map(|_| ActionResult::with_samples(record_samples))
+            .collect();
         let mut terminal_results: Vec<MatsuriTerminalStats> =
             vec![MatsuriTerminalStats::default(); num_actions];
         let mut ordered_scores: Vec<Vec<Option<f64>>> =
@@ -2440,7 +2442,7 @@ mod tests {
         let mut game = crate::testing::sample_game();
         game.stage = Stage::Train;
         game.plan = game.derive_plan();
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
 
         let actions = vec![Action::Train(0), Action::Rest];
         let mut rng = StdRng::seed_from_u64(42);
@@ -2484,7 +2486,7 @@ mod tests {
         let mut game = crate::testing::sample_game();
         game.stage = crate::game::Stage::Train;
         game.plan = game.derive_plan();
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         let actions = vec![Action::Train(0), Action::Rest];
         let mut rng = StdRng::seed_from_u64(123);
         let mut probe = StdRng::seed_from_u64(123);
@@ -2515,7 +2517,7 @@ mod tests {
             .expect("第二区间应有可赛回合");
         game.stage = Stage::Train;
         game.plan = game.derive_plan();
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         let actions = game.list_actions().expect("候选动作");
         let race = game
             .forced_race(&actions)
@@ -2585,7 +2587,7 @@ mod tests {
         let mut train_game = crate::testing::sample_game();
         train_game.stage = Stage::Train;
         train_game.plan = train_game.derive_plan();
-        train_game.base.distribution = vec![Vec::new(); 5];
+        train_game.base.distribution = umasim::game::TrainDistribution::new();
         let train_actions = vec![Action::Train(0), Action::Train(4), Action::Rest];
         let expected_train = fallback
             .select_action(&train_game, &train_actions, &mut StdRng::seed_from_u64(0))
@@ -2717,7 +2719,7 @@ mod tests {
         let mut train_game = crate::testing::sample_game();
         train_game.stage = Stage::Train;
         train_game.plan = train_game.derive_plan();
-        train_game.base.distribution = vec![Vec::new(); 5];
+        train_game.base.distribution = umasim::game::TrainDistribution::new();
         let train_actions = vec![Action::Train(0), Action::Rest];
         let mut rng_plain = StdRng::seed_from_u64(314);
         let mut rng_eval = StdRng::seed_from_u64(314);
@@ -2963,7 +2965,7 @@ mod tests {
         let mut train_game = crate::testing::sample_game();
         train_game.stage = Stage::Train;
         train_game.plan = train_game.derive_plan();
-        train_game.base.distribution = vec![Vec::new(); 5];
+        train_game.base.distribution = umasim::game::TrainDistribution::new();
         let train_actions = vec![Action::Train(0), Action::Train(4), Action::Rest];
 
         let mut rng_a = StdRng::seed_from_u64(1010);
@@ -3081,7 +3083,7 @@ mod tests {
         g0.turn = 0;
         g0.stage = Stage::Train;
         g0.plan = g0.derive_plan();
-        g0.base.distribution = vec![Vec::new(); 5];
+        g0.base.distribution = umasim::game::TrainDistribution::new();
         let actions = vec![Action::Train(0), Action::Rest];
 
         let mut rng_off_0 = StdRng::seed_from_u64(5001);
@@ -3143,7 +3145,7 @@ mod tests {
         g2.stage = Stage::Train;
         g2.plan = g2.derive_plan();
         g2.set_advice(true, [101, 201, 301, 401, 501], [0; 5]);
-        g2.base.distribution = vec![Vec::new(); 5];
+        g2.base.distribution = umasim::game::TrainDistribution::new();
         t_external.set_external_luck(Some(ExternalLuck::Resolved {
             z_luck: Some(2.5),
             sigma_rem: Some(500.0),
@@ -3173,7 +3175,7 @@ mod tests {
         g12.stage = Stage::Train;
         g12.plan = g12.derive_plan();
         g12.set_advice(true, [101, 201, 301, 401, 501], [0; 5]);
-        g12.base.distribution = vec![Vec::new(); 5];
+        g12.base.distribution = umasim::game::TrainDistribution::new();
 
         let mut rng_off_12 = StdRng::seed_from_u64(5002);
         let c_off = t_offline
@@ -3351,7 +3353,7 @@ mod tests {
         g14.stage = Stage::Train;
         g14.plan = g14.derive_plan();
         g14.set_advice(true, [101, 201, 301, 401, 501], [0; 5]);
-        g14.base.distribution = vec![Vec::new(); 5];
+        g14.base.distribution = umasim::game::TrainDistribution::new();
 
         let mut rng_off_14 = StdRng::seed_from_u64(5004);
         t_offline
@@ -3444,7 +3446,7 @@ mod tests {
         let mut game = crate::testing::sample_game();
         game.stage = Stage::Train;
         game.plan = game.derive_plan();
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         let actions = vec![Action::Train(0), Action::Train(4), Action::Rest];
 
         let mut rng1 = StdRng::seed_from_u64(7701);
@@ -3520,7 +3522,7 @@ mod tests {
         game.stage = Stage::Train;
         game.plan = game.derive_plan();
         game.set_advice(true, [101, 201, 301, 401, 501], [0; 5]);
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         let actions = vec![
             Action::Train(0),
             Action::Train(1),
@@ -3669,7 +3671,7 @@ mod tests {
         game.stage = Stage::Train;
         game.plan = game.derive_plan();
         game.set_advice(true, [101, 201, 301, 401, 501], [0; 5]);
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         // 12 个候选（5 普通训练 + 5 稽古 + 休息 + 外出），模拟真实 Train 宽度
         let actions = vec![
             Action::Train(0),
@@ -3762,7 +3764,7 @@ mod tests {
         game.stage = Stage::Train;
         game.plan = game.derive_plan();
         game.set_advice(true, [101, 201, 301, 401, 501], [0; 5]);
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         let actions = vec![
             Action::Train(0),
             Action::Train(1),
@@ -3827,7 +3829,7 @@ mod tests {
         game.turn = 32;
         game.stage = Stage::Train;
         game.plan = game.derive_plan();
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         let actions = vec![Action::Train(0), Action::Train(1), Action::Rest];
 
         let mut cfg = game.config.clone();
@@ -3951,7 +3953,7 @@ mod tests {
         game.stage = Stage::Train;
         game.plan = game.derive_plan();
         game.set_advice(true, [101, 201, 301, 401, 501], [0; 5]);
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         let actions = vec![
             Action::Train(0),
             Action::Train(1),
@@ -4007,7 +4009,7 @@ mod tests {
         game.stage = Stage::Train;
         game.plan = game.derive_plan();
         game.set_advice(true, [101, 201, 301, 401, 501], [0; 5]);
-        game.base.distribution = vec![Vec::new(); 5];
+        game.base.distribution = umasim::game::TrainDistribution::new();
         let actions = vec![Action::Train(0), Action::Train(1), Action::Rest];
 
         let mut cfg = MatsuriConfig::default();

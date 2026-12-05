@@ -1189,8 +1189,8 @@ mod tests {
                 person.person_type() == PersonType::Card && person.train_type() == train as i32
             })
             .expect("缺少该训练类型的支援卡");
-        game.base.distribution = vec![vec![]; 5];
-        game.base.distribution[train] = vec![index as i32];
+        game.base.distribution = umasim::game::TrainDistribution::new();
+        game.base.distribution[train] = (vec![index as i32]).into();
         game.persons[index].set_friendship(80);
         index
     }
@@ -1209,7 +1209,7 @@ mod tests {
         let mut game = crate::testing::sample_game();
         game.acts.gauge = [3, 5, 0, 2, 4];
         game.acts.level = [2, 1, 4, 3, 5];
-        game.base.distribution = vec![vec![0], vec![1], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![0], vec![1], vec![], vec![], vec![]]).into();
         let actions = [
             Action::Train(0),
             Action::Train(1),
@@ -1298,7 +1298,7 @@ mod tests {
         game.advice.slots = [601, 201, 301, 401, 501];
         game.acts.level = [10, 1, 1, 1, 1];
         let person = person_of_act(&game, 0);
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         // 无闪彩 → 非友情：特化主获得 +25%、基础上限 +25
         let upper = game.training_upper(0, &lower_value(100, 100, -20), false);
         assert_eq!(upper.status[0], 25, "100 × 1.25 = 125 → 增量 25");
@@ -1312,7 +1312,7 @@ mod tests {
         game.advice.slots = [401, 201, 301, 501, 101];
         game.acts.level = [10, 1, 1, 1, 1];
         let person = person_of_act(&game, 0);
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         let upper = game.training_upper(0, &lower_value(100, 0, -20), false);
         assert_eq!(upper.status[0], 40, "助力 Lv10 非友情 +40%");
     }
@@ -1324,7 +1324,7 @@ mod tests {
         game.advice.slots = [101, 201, 301, 401, 501];
         game.acts.level = [1, 1, 1, 1, 10];
         let person = person_of_act(&game, 4);
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         let upper = game.training_upper(0, &lower_value(16, 9, -25), true);
         assert_eq!(upper.vital, -21, "稽古体力消耗 -15%：-25 → -21");
     }
@@ -1334,7 +1334,7 @@ mod tests {
         let mut game = crate::testing::sample_game();
         game.acts.level[0] = 10;
         let person = person_of_act(&game, 0);
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         let upper = game.training_upper(0, &lower_value(16, 100, -25), true);
         assert_eq!(
             upper.skill_pt, 170,
@@ -1387,7 +1387,7 @@ mod tests {
         // URA 期失败率 0，保证普通训练成功（计数只认成功；失败 / 稽古不计）
         game.turn = crate::URA_START_TURN;
         game.finals_done = true;
-        game.base.distribution = vec![vec![], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![], vec![], vec![], vec![], vec![]]).into();
         let mut rng = StdRng::seed_from_u64(7);
         for expected in 1i32..=4 {
             game.do_train(0, &mut rng).expect("普通训练结算");
@@ -1425,7 +1425,7 @@ mod tests {
         game.advice.slots = [901, 201, 301, 401, 501];
         game.acts.level[0] = 10;
         let person = person_of_act(&game, 0);
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         game.uma_mut().vital = 10;
         assert_eq!(
             game.scenario_fail_rate_drop(0),
@@ -1444,7 +1444,7 @@ mod tests {
         game.advice.fused = [701, 0, 0, 0, 0];
         game.acts.level[0] = 10;
         let person = person_of_act(&game, 0);
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         game.kensan_pending = true;
         game.try_kensan(0).expect("推入追加稽古事件");
         assert!(!game.kensan_pending, "触发后消耗本回合追加稽古");
@@ -1466,13 +1466,14 @@ mod tests {
             .iter()
             .position(|person| person.act == Some(2) && person.person_type() == PersonType::Npc)
             .expect("act2 的神驹");
-        game.base.distribution = vec![
+        game.base.distribution = (vec![
             vec![shining as i32, other as i32, npc as i32],
             vec![],
             vec![],
             vec![],
             vec![],
-        ];
+        ])
+        .into();
         game.gain_training_gauge(0);
         assert_eq!(
             game.acts.gauge,
@@ -1489,13 +1490,14 @@ mod tests {
         game.acts.gauge = [0; 5];
         let shining = make_shining(&mut game, 0);
         let other = person_of_act(&game, 1);
-        game.base.distribution = vec![
+        game.base.distribution = (vec![
             vec![shining as i32, other as i32],
             vec![],
             vec![],
             vec![],
             vec![],
-        ];
+        ])
+        .into();
         let preview = game.preview_action_resources(&Action::Train(0));
         assert_eq!(game.acts.gauge, [0; 5], "预览不得改原局面");
         let mut actual = game.clone();
@@ -1540,7 +1542,7 @@ mod tests {
         game.advice.fused = [701, 0, 0, 0, 0];
         game.acts.level[0] = 10;
         let person = person_of_act(&game, 0);
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         game.kensan_pending = true;
         game.try_kensan(0).expect("推入追加稽古事件");
         assert!(!game.kensan_pending, "普通训练成功也消耗追加稽古");
@@ -1551,7 +1553,7 @@ mod tests {
         let mut game = crate::testing::sample_game();
         game.keiko_settling.set(true);
         let person = person_of_act(&game, 0);
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         let buffs = game.calc_training_buff(0).expect("训练 buff");
         let value = game.calc_training_value(&buffs, 0).expect("训练值");
         assert_eq!(
@@ -1571,7 +1573,7 @@ mod tests {
             .iter()
             .position(|person| person.origin == PersonOrigin::Friend)
             .expect("应带 SSR 吾妻");
-        game.base.distribution = vec![vec![friend as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![friend as i32], vec![], vec![], vec![], vec![]]).into();
         let mut rng = StdRng::seed_from_u64(5);
         let advice = game.participant_advice(0);
         game.after_train(0, false, &advice, &mut rng)
@@ -1617,7 +1619,7 @@ mod tests {
         base.base.turn = 20;
         base.uma_mut().vital = 100;
         let person = person_of_act(&base, 0);
-        base.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        base.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         let preview = base.preview_training(0, false).expect("预览");
         let mut matched = false;
         for seed in 0..20_u64 {
@@ -1659,7 +1661,7 @@ mod tests {
         game.base.turn = 20;
         game.uma_mut().vital = 100;
         let person = person_of_act(&game, 0);
-        game.base.distribution = vec![vec![person as i32], vec![], vec![], vec![], vec![]];
+        game.base.distribution = (vec![vec![person as i32], vec![], vec![], vec![], vec![]]).into();
         let mut fat = game.clone();
         fat.uma_mut().flags.ill.insert(Ill::FAT);
         let mut ok = false;

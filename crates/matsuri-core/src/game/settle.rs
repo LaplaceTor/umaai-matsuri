@@ -46,7 +46,7 @@ impl MatsuriGame {
         let turn = self.turn();
         let mut failed = false;
         let mut met = 0usize;
-        for free in &self.base.uma.free_races {
+        for free in self.base.uma.free_races.iter() {
             if free.end_turn as i32 != turn {
                 continue;
             }

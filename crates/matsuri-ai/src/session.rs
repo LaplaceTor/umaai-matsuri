@@ -1477,7 +1477,7 @@ mod tests {
         let mut search_game = game.clone();
         search_game.turn = 1;
         search_game.stage = Stage::Train;
-        search_game.base.distribution = vec![Vec::new(); 5];
+        search_game.base.distribution = umasim::game::TrainDistribution::new();
         search_game.set_rule_master(42);
         let real_actions = search_game.list_actions().expect("actions");
         session.prepare_trainer_luck(&f1, DecisionSurface::Train);

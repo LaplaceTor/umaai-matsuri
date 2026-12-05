@@ -208,7 +208,9 @@ impl MatsuriGame {
 
         // 人头建完才能把分布从协议 id 翻成 `person_index`
         let raw_distribution = std::mem::take(&mut game.base.distribution);
-        game.base.distribution = game.map_distribution(&raw_distribution);
+        game.base.distribution = umasim::game::TrainDistribution::from_vecs(
+            &game.map_distribution(&raw_distribution.to_vecs()),
+        );
 
         // 事件帧注入：**本仓事件数据优先**——数值与选项数以本地表为准，帧 `story` 只提供选项文本。
         // 因此引擎按 `story` 建过的同 id 事件会被本地那份覆盖；本地查不到才回退帧数据，
